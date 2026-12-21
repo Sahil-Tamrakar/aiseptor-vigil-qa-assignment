@@ -9,6 +9,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import inch
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, PageBreak
+from xml.sax.saxutils import escape
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -110,6 +111,36 @@ def build_docx():
 def build_pdf():
     styles = getSampleStyleSheet()
     styles.add(ParagraphStyle(name="CenterTitle", parent=styles["Title"], alignment=TA_CENTER))
+    table_cell_style = ParagraphStyle(
+        "TableCell",
+        parent=styles["BodyText"],
+        fontName="Helvetica",
+        fontSize=6.5,
+        leading=8,
+        spaceAfter=0,
+    )
+    table_header_style = ParagraphStyle(
+        "TableHeader",
+        parent=table_cell_style,
+        fontName="Helvetica-Bold",
+        textColor=colors.white,
+    )
+    light_table_header_style = ParagraphStyle(
+        "LightTableHeader",
+        parent=table_cell_style,
+        fontName="Helvetica-Bold",
+        textColor=colors.HexColor("#173A56"),
+    )
+
+    def paragraph_table(rows, header_style=table_header_style):
+        return [
+            [
+                Paragraph(escape(str(value)), header_style if row_index == 0 else table_cell_style)
+                for value in row
+            ]
+            for row_index, row in enumerate(rows)
+        ]
+
     doc = SimpleDocTemplate(
         str(ROOT / "report" / "Aiseptor_QA_Final_Report.pdf"),
         pagesize=A4,
@@ -126,32 +157,42 @@ def build_pdf():
     ]
     data = [["Case", "Verdict", "Spec", "What's Wrong", "Correction"]]
     data += PART_A
-    table = Table(data, repeatRows=1, colWidths=[38, 55, 70, 145, 145])
+    table = Table(paragraph_table(data), repeatRows=1, colWidths=[34, 58, 68, 174, 188])
     table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1F4E78")),
-        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
         ("GRID", (0, 0), (-1, -1), 0.25, colors.grey),
-        ("FONTSIZE", (0, 0), (-1, -1), 6),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 4),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+        ("TOPPADDING", (0, 0), (-1, -1), 4),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
     ]))
     story.extend([table, Spacer(1, 12), Paragraph("Additional Missing Cases", styles["Heading2"])])
-    story.append(Table([["ID", "Title", "Expected", "Spec"]] + MISSING,
-                       colWidths=[55, 170, 175, 65],
+    story.append(Table(paragraph_table([["ID", "Title", "Expected", "Spec"]] + MISSING,
+                                       header_style=light_table_header_style),
+                       repeatRows=1,
+                       colWidths=[55, 200, 190, 75],
                        style=TableStyle([
                            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#D9EAF7")),
                            ("GRID", (0, 0), (-1, -1), 0.25, colors.grey),
-                           ("FONTSIZE", (0, 0), (-1, -1), 7),
+                           ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                           ("LEFTPADDING", (0, 0), (-1, -1), 4),
+                           ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+                           ("TOPPADDING", (0, 0), (-1, -1), 4),
+                           ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
                        ])))
 
     story.extend([PageBreak(), Paragraph("Part B - Sandbox Execution", styles["Heading1"])])
     bdata = [["Case", "Requests", "Actual", "Result"]] + PART_B
-    btable = Table(bdata, repeatRows=1, colWidths=[100, 190, 140, 45])
+    btable = Table(paragraph_table(bdata), repeatRows=1, colWidths=[90, 210, 165, 55])
     btable.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1F4E78")),
-        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
         ("GRID", (0, 0), (-1, -1), 0.25, colors.grey),
-        ("FONTSIZE", (0, 0), (-1, -1), 7),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 4),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+        ("TOPPADDING", (0, 0), (-1, -1), 4),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
     ]))
     story.extend([btable, Spacer(1, 8),
                   Paragraph("Six sandbox tests passed. No genuine bug was found.", styles["Normal"]),
