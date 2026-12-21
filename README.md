@@ -26,7 +26,6 @@ QA review and API test submission for the fictional Vigil exam client. Section 2
 | `report/part_c_bug_reports.md` | Highest-risk passing test report and release decision (no actual bugs found). |
 | `report/part_d_ai_usage.md` | Genuine example of AI-assisted review and verification. |
 | `report/part_e_video_outline.md` | Separate under-three-minute demo outline. |
-| `report/video_presentation_script.md` | Rehearsal-ready narration and on-screen cues for the demo. |
 | `report/Aiseptor_QA_Final_Report.docx` | Editable final report containing Parts A-D. |
 | `report/Aiseptor_QA_Final_Report.pdf` | PDF final report containing Parts A-D. |
 | `evidence/sandbox_test_results.json` | Actual redacted sandbox exchanges and six-test summary. |
