@@ -46,12 +46,12 @@ From this directory:
 python -m pip install -r requirements.txt
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 notepad .env
-python -m pytest -v scripts\test_sandbox.py
+python -m pytest -v -s scripts\test_sandbox.py
 ```
 
 In `.env`, add your key once as `VIGIL_CANDIDATE_KEY=your-private-key`. The test client loads the ignored `.env` file automatically on each run.
 
-The test suite resets the sandbox before each scenario. A successful run ends with `6 passed`. It updates `evidence/sandbox_test_results.json` with redacted request/response exchanges.
+The test suite resets the sandbox before each scenario. A successful run ends with `6 passed`. It updates `evidence/sandbox_test_results.json` with redacted request/response exchanges. The `-s` option also prints redacted request times and actual rejoin status/count fields for the rejoin-limit scenario, so they can be shown directly in a terminal recording.
 
 ### Scenarios covered
 

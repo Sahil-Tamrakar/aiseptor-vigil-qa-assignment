@@ -67,14 +67,29 @@ def test_rejoin_limit_and_locked(sandbox):
     attempt_id = join["attempt_id"]
     token = join["rejoin_token"]
     for i in range(3):
-        sandbox.network_down(attempt_id, f"2027-01-20T04:{50+i}:00Z")
+        network_down_time = f"2027-01-20T04:{50+i}:00Z"
+        rejoin_time = f"2027-01-20T04:{50+i}:31Z"
+        sandbox.network_down(attempt_id, network_down_time)
         status, body = sandbox.rejoin(
-            attempt_id, token, f"2027-01-20T04:{50+i}:31Z"
+            attempt_id, token, rejoin_time
+        )
+        print(
+            f"Rejoin {i + 1}: POST /v2/attempts/[attempt-id]/rejoin "
+            f"X-Sim-Time={rejoin_time} -> HTTP {status}, "
+            f"rejoin_count={body.get('rejoin_count')}, "
+            f"rejoins_remaining={body.get('rejoins_remaining')}"
         )
         assert status == 200
         token = body["rejoin_token"]
     sandbox.network_down(attempt_id, "2027-01-20T04:53:30Z")
-    status, body = sandbox.rejoin(attempt_id, token, "2027-01-20T04:54:01Z")
+    rejoin_time = "2027-01-20T04:54:01Z"
+    status, body = sandbox.rejoin(attempt_id, token, rejoin_time)
+    error = body.get("error", {})
+    print(
+        "Rejoin 4: POST /v2/attempts/[attempt-id]/rejoin "
+        f"X-Sim-Time={rejoin_time} -> HTTP {status}, "
+        f"error.code={error.get('code')}"
+    )
     assert status == 423
     assert body["error"]["code"] == "ATTEMPT_LOCKED"
 
