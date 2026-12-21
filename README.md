@@ -44,14 +44,12 @@ From this directory:
 
 ```powershell
 python -m pip install -r requirements.txt
-$secret = Read-Host 'Enter your Vigil key' -AsSecureString
-$ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secret)
-$env:VIGIL_CANDIDATE_KEY = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)
-[Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr)
-Remove-Variable secret, ptr
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+notepad .env
 python -m pytest -v scripts\test_sandbox.py
-Remove-Item Env:\VIGIL_CANDIDATE_KEY
 ```
+
+In `.env`, add your key once as `VIGIL_CANDIDATE_KEY=your-private-key`. The test client loads the ignored `.env` file automatically on each run.
 
 The test suite resets the sandbox before each scenario. A successful run ends with `6 passed`. It updates `evidence/sandbox_test_results.json` with redacted request/response exchanges.
 
@@ -79,7 +77,7 @@ The generated DOCX and PDF include Parts A-D. Part E remains separate for use wh
 ## Security and handling
 
 - Never commit `.env`, candidate keys, session tokens, or rejoin tokens.
-- Set `VIGIL_CANDIDATE_KEY` only in the local environment when running tests.
+- Store `VIGIL_CANDIDATE_KEY` only in the ignored local `.env` file or the process environment.
 - All recorded request headers and token fields are redacted before evidence is written.
 - Keep this repository private: the attached assignment contains candidate-facing material and personal sandbox evidence.
 - The candidate key is not needed to read the reports or regenerate the DOCX/PDF.
