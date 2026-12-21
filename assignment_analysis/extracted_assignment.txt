@@ -1,0 +1,714 @@
+
+===== PAGE 1 =====
+QA Engineer Intern take-home assignment
+Dec 15, 2026 Utkarsh
+Aiseptor · QA Engineer Intern (Manual & AI-Assisted Testing)
+Before you start
+Thank you for applying. This assignment is how we give every applicant a fair look.
+Everyone gets the same material and is scored the same way.
+Deadline: 72 hours from when you received this assignment email. For example, if it
+reached you at 3:00 PM IST on Monday, submit by 3:00 PM IST on Thursday.
+Time needed: about 2 hours. Please don't spend more than 2.5.
+Your sandbox key: get it from the sign-up page at https://vigil-sandbox.vigil-qa-
+sandbox.workers.dev/signup. Enter the same email address that our assignment email
+was sent to. Any other address won't be found. If you lose your key, enter that same
+address again and you'll get the same key back. It's personal. Each key's sandbox behaves
+a little differently, so a key or results copied from someone else won't match yours, and
+we can see every request made with your key.
+AI tools are allowed. We use them every day. We want to see how well you check their
+work, not whether you avoid them. Part D asks for one real example.
+What you're testing: Vigil, a made-up desktop exam app. The spec below is fictional and
+was written only for this assignment. It is not our real product or API, and the sandbox is a
+separate practice server that has nothing to do with our systems.
+Time guide
+Part
+What you do
+Suggested time
+Read
+Read the spec (Section 2) and the sandbox guide
+(Section 4)
+20 min
+A
+Review the 20 AI-written test cases (Section 3),
+and add up to 3 missing cases
+40 min
+1 / 17
+
+===== PAGE 2 =====
+Part
+What you do
+Suggested time
+B
+Run at least 6 of the cases against the sandbox and
+record the results
+30 min
+C
+Write a full report for each bug you found, and a
+release decision
+15 min
+D
+Show one real example of how you used AI
+5 min
+E
+Record a video of 3 minutes or less
+10 min
+1. The task
+An AI tool was asked to write test cases for the join, disconnect and rejoin flow described
+in the spec. Your job is to review its work the way a QA engineer would before the cases
+go into a test suite, then run cases against a live sandbox server.
+Some cases are fine as written. Some are wrong. Some can't be run or checked as
+written. Some repeat another case. And for some, the spec may not say what should
+happen at all.
+Marking a correct case as wrong costs points, just as missing a mistake does. Only
+flag what the spec supports.
+The spec in Section 2 is the only source of truth. Don't rely on how other exam apps
+behave.
+The sandbox follows the spec, but it may have bugs. When the sandbox and the spec
+disagree, the spec is right, and you've found a bug. Where the spec doesn't say what
+should happen, the sandbox's behaviour doesn't settle it either.
+2. The spec: Vigil exam client, join, disconnect and rejoin (v1.4)
+2.1 Terms
+Server time. Every timing decision uses the server's clock. The client's clock is never
+used for timing.
+Attempt. One candidate's sitting of one exam. A candidate can have only one attempt
+per exam.
+DISCONNECTED mark. The moment the server marks an attempt as
+DISCONNECTED (see 2.3.2).
+Terminal states. SUBMITTED, AUTO_SUBMITTED and TERMINATED. An attempt in a
+terminal state can never become active again.
+2 / 17
+
+===== PAGE 3 =====
+2.2 Joining an exam
+2.2.1 Join window. The lobby opens 10 minutes before the scheduled start (S). A join is
+accepted when:
+S − 10:00 ≤ server time < S + late_join_grace
+2.2.2 Exam clock. clock_started_at = the later of S and the moment of joining. How
+ends_at is set depends on the exam's late_join_policy:
+FIXED_END: ends_at = S + duration. Everyone finishes at the same time.
+FULL_DURATION: ends_at = clock_started_at + duration.
+2.2.3 The exam used in this assignment
+Field
+Value
+exam_id
+MOCK-101
+Scheduled start (S)
+20 January 2027, 10:00:00 IST (UTC+05:30)
+duration
+60 minutes
+late_join_grace
+15 minutes
+late_join_policy
+FIXED_END
+max_rejoins
+3
+Rejoin window
+See the table in 2.3.3
+recording_consent_required
+true
+All times in the API are UTC, in ISO 8601 format ending in Z (for example 2027-01-
+20T04:30:00Z).
+2.3 Staying connected
+2.3.1 Heartbeat. While an attempt is ACTIVE, the client sends a heartbeat at the interval in
+the table in 2.3.3.
+2.3.2 DISCONNECTED mark. The server marks an attempt DISCONNECTED when it has
+received no accepted heartbeat for the disconnect threshold in 2.3.3. A heartbeat is
+accepted only if its seq is higher than the last accepted seq. A heartbeat with a seq equal
+to or lower than the last accepted one gets 200 with "accepted": false and does not count.
+A heartbeat sent to an attempt that is already DISCONNECTED gets 409
+RESUME_REQUIRED. It does not change the state. The client must call rejoin (2.5.3).
+2.3.3 Timing by client version
+3 / 17
+
+===== PAGE 4 =====
+X-Client-
+Version
+Heartbeat
+interval
+Disconnect
+threshold
+Rejoin window, counted from the
+DISCONNECTED mark
+4.2.0 and
+above
+10 s
+30 s
+300 s
+4.0.0 to
+4.1.x
+15 s
+45 s
+120 s
+below 4.0.0
+not
+supported
+not supported
+Join is rejected with 426
+CLIENT_UPGRADE_REQUIRED
+The rejoin window includes its whole last second. A rejoin received exactly at the end of
+the window, or at any moment before the next second starts, is accepted. The attempt is
+auto-submitted one second after the window ends.
+2.3.4 The clock during a disconnect. The exam clock keeps running while the candidate is
+disconnected. Lost time is not given back. ends_at never changes because of a
+disconnect or a rejoin.
+2.3.5 What closes a disconnected attempt. The server moves a DISCONNECTED attempt
+to AUTO_SUBMITTED at whichever comes first:
+1. the end of the rejoin window (as defined in 2.3.3), or
+2. ends_at.
+If ends_at comes first, it wins: at ends_at the attempt becomes AUTO_SUBMITTED, and a
+rejoin received at or after ends_at returns 409 ATTEMPT_CLOSED, even if the rejoin
+window would still be open. Auto-submit submits the answers last saved on the server.
+2.3.6 Client behaviour while offline. Within 5 seconds of losing the network, the client
+shows the "Reconnecting" overlay. While the overlay is shown, every answer input is
+disabled. The client tries to rejoin automatically every 10 seconds, and the candidate can
+also press "Retry now".
+2.4 Proctor actions
+Proctors use their own dashboard. These actions change the candidate's attempt:
+Force reconnect. The server closes the candidate's connection and the client rejoins
+on its own.
+Approve device change. Lets the next rejoin come from a different X-Device-Id.
+Applies once.
+Unlock. Moves a LOCKED attempt to DISCONNECTED and grants one extra rejoin.
+The rejoin window starts again from the moment of unlock.
+4 / 17
+
+===== PAGE 5 =====
+Terminate. Moves any non-terminal attempt to TERMINATED.
+2.5 API
+Common headers
+Header
+Required on
+Notes
+Authorization: Bearer
+session_token
+every
+request
+A session token is valid for 2 hours after
+login. See note 1.
+X-Client-Version
+every
+request
+Semantic version, e.g. 4.2.0
+X-Device-Id
+join, rejoin
+Stays the same for one installation
+Idempotency-Key
+join only
+UUID v4
+Note 1: The rejoin endpoint is the only exception. It accepts an expired session token as
+long as the rejoin_token is valid, and its response then includes a fresh session_token.
+Ownership. A request for an attempt_id that doesn't belong to the candidate of the
+session token returns 404 ATTEMPT_NOT_FOUND. The API never returns 403 for this
+case, so attempt IDs can't be probed.
+Error body. Every error uses this shape:
+{ "error": { "code": "ATTEMPT_CLOSED", "message": "Attempt is closed",
+"details": { "state": "AUTO_SUBMITTED" } } }
+2.5.1 Join: POST /v2/exams/{exam_id}/attempts
+Request:
+{
+  "candidate_id": "C-88213",
+  "device": { "os": "windows", "fingerprint": "a3f9c1e7" },
+  "consent": { "recording": true }
+}
+Success, 201 Created:
+5 / 17
+
+===== PAGE 6 =====
+{
+  "attempt_id": "att_7Kq2",
+  "state": "ACTIVE",
+  "clock_started_at": "2027-01-20T04:30:00Z",
+  "ends_at": "2027-01-20T05:30:00Z",
+  "rejoin_token": "rjt_01",
+  "rejoin_count": 0,
+  "rejoins_remaining": 3
+}
+Rules:
+The same Idempotency-Key with an identical body within 24 hours returns 200 and
+the same attempt_id. No second attempt is created.
+The same Idempotency-Key with a different body returns 422
+IDEMPOTENCY_MISMATCH.
+A new Idempotency-Key while the candidate has an ACTIVE, DISCONNECTED or
+LOCKED attempt returns 409 ATTEMPT_ALREADY_EXISTS. details holds the existing
+attempt_id and its state. The client must use rejoin instead.
+A new Idempotency-Key after the candidate's attempt has reached a terminal state
+returns 409 ATTEMPT_CLOSED.
+consent.recording missing or false returns 400 CONSENT_REQUIRED.
+Before the join window: 425 JOIN_TOO_EARLY, with details.opens_at. After it: 403
+JOIN_WINDOW_CLOSED.
+2.5.2 Heartbeat: POST /v2/attempts/{attempt_id}/heartbeat
+Request:
+{ "seq": 41, "sent_at": "2027-01-20T04:51:10Z" }
+sent_at is for logging only and is never used for timing.
+Success, 200:
+{ "accepted": true, "server_time": "2027-01-20T04:51:10Z", "state": "ACTIVE",
+"ends_at": "2027-01-20T05:30:00Z" }
+Other responses: 409 RESUME_REQUIRED if DISCONNECTED, 423 ATTEMPT_LOCKED if
+LOCKED, 409 ATTEMPT_CLOSED if in a terminal state.
+2.5.3 Rejoin: POST /v2/attempts/{attempt_id}/rejoin
+Request:
+6 / 17
+
+===== PAGE 7 =====
+{ "rejoin_token": "rjt_01", "device": { "os": "windows", "fingerprint":
+"a3f9c1e7" } }
+Success, 200:
+{
+  "attempt_id": "att_7Kq2",
+  "state": "ACTIVE",
+  "ends_at": "2027-01-20T05:30:00Z",
+  "rejoin_token": "rjt_02",
+  "rejoin_count": 1,
+  "rejoins_remaining": 2
+}
+Rules:
+a. Token rotation. Each successful rejoin returns a new rejoin_token and makes the
+previous one invalid. An invalid token returns 401 REJOIN_TOKEN_INVALID. See note 2.
+b. Counting. A successful rejoin from DISCONNECTED adds 1 to rejoin_count. A rejoin
+received while the attempt is still ACTIVE, before the DISCONNECTED mark (for example,
+the app was restarted quickly), is a resume. It returns 200, closes the old connection and
+issues a new token, but rejoin_count does not change.
+c. Limit. When rejoin_count already equals max_rejoins (plus any extra rejoins granted by
+a proctor's Unlock), the next rejoin from DISCONNECTED returns 423 ATTEMPT_LOCKED
+and the attempt becomes LOCKED. See note 3.
+d. Device. X-Device-Id must match the device used at join, unless a proctor approved a
+device change. Otherwise the server returns 403 DEVICE_MISMATCH. The state and
+rejoin_count don't change, and the rejoin window keeps running.
+e. Closed attempts. A rejoin to an attempt in a terminal state returns 409
+ATTEMPT_CLOSED, with the state in details. A rejoin to a LOCKED attempt returns 423
+ATTEMPT_LOCKED.
+Note 2, replay-safe window: if the same token is sent again within 10 seconds of its
+successful use, from the same X-Device-Id, the server returns the same 200 response
+again and rejoin_count does not change.
+Note 3: Rejoins caused by a proctor's Force reconnect never count toward the limit and
+never make the attempt LOCKED.
+7 / 17
+
+===== PAGE 8 =====
+2.6 State changes
+From
+Event
+To
+(none)
+Join returns 201
+ACTIVE
+ACTIVE
+No accepted heartbeat for the disconnect
+threshold
+DISCONNECTED
+ACTIVE
+Candidate submits
+SUBMITTED
+ACTIVE
+ends_at reached
+AUTO_SUBMITTED
+DISCONNECTED
+Rejoin returns 200
+ACTIVE
+DISCONNECTED
+Rejoin window ends, or ends_at reached
+AUTO_SUBMITTED
+DISCONNECTED
+Rejoin when the limit is used up
+LOCKED
+LOCKED
+Proctor unlocks
+DISCONNECTED
+LOCKED
+ends_at reached
+AUTO_SUBMITTED
+Any non-terminal
+state
+Proctor terminates
+TERMINATED
+2.7 Error codes
+HTTP
+code
+When
+400
+CONSENT_REQUIRED
+consent.recording missing or false
+400
+VALIDATION_ERROR
+Malformed request body
+401
+UNAUTHENTICATED
+Session token missing, invalid or expired (see
+note 1)
+401
+REJOIN_TOKEN_INVALID
+Rejoin token unknown or no longer valid
+403
+JOIN_WINDOW_CLOSED
+Join after the join window
+403
+DEVICE_MISMATCH
+Rejoin from a device that isn't allowed
+404
+ATTEMPT_NOT_FOUND
+Attempt doesn't exist or isn't yours
+409
+ATTEMPT_ALREADY_EXISTS
+Join while an attempt is still open
+409
+ATTEMPT_CLOSED
+Attempt is in a terminal state
+409
+RESUME_REQUIRED
+Heartbeat to a DISCONNECTED attempt
+8 / 17
+
+===== PAGE 9 =====
+HTTP
+code
+When
+422
+IDEMPOTENCY_MISMATCH
+Same Idempotency-Key, different body
+423
+ATTEMPT_LOCKED
+Attempt is LOCKED, or the rejoin limit is used up
+425
+JOIN_TOO_EARLY
+Join before the lobby opens
+426
+CLIENT_UPGRADE_REQUIRED
+Client version below 4.0.0
+2.8 Change log
+v1.4 (1 Dec 2026): A device change now needs proctor approval. Added the replay-
+safe window to 2.5.3.
+v1.3 (10 Nov 2026): max_rejoins raised from 2 to 3. Requests for another candidate's
+attempt now return 404.
+v1.2 (20 Oct 2026): Added 2.3.6, client behaviour while offline.
+3. The AI-written test cases
+Unless a case says otherwise: exam MOCK-101, client 4.2.0 on Windows, the candidate
+joined at 09:55 IST on the same device, recording consent was given, and heartbeats run
+normally. Times in steps are IST. "Basis" is the AI's own explanation.
+TC-01 · Rejoin within the window
+Steps: At 10:20:00 IST (just after a heartbeat), unplug the network. Reconnect at
+10:22:00 IST. The client calls rejoin with the rejoin_token from the join response.
+Expected: 200. state ACTIVE, rejoin_count 1, rejoins_remaining 2, ends_at unchanged,
+and a new rejoin_token is returned.
+Basis: 2.5.3.
+TC-02 · Rejoin within the window on macOS
+Precondition: Client 4.2.0 on macOS.
+Steps: At 10:20:00 IST (just after a heartbeat), unplug the network. Reconnect at
+10:21:30 IST. The client calls rejoin.
+Expected: 200. state ACTIVE, rejoin_count 1, rejoins_remaining 2, ends_at unchanged.
+Basis: 2.5.3.
+TC-03 · Join at the last allowed second
+Steps: Join at exactly 10:15:00 IST.
+Expected: 201, state ACTIVE, ends_at 2027-01-20T05:30:00Z.
+9 / 17
+
+===== PAGE 10 =====
+Basis: late_join_grace is 15 minutes (2.2.3), so 10:15:00 is still inside the grace period.
+TC-04 · Late joiner gets the full exam time
+Steps: Join at 10:12:00 IST.
+Expected: 201. clock_started_at 2027-01-20T04:42:00Z, ends_at 2027-01-
+20T05:42:00Z, so the candidate has the full 60 minutes.
+Basis: clock_started_at is the later of S and the join time (2.2.2).
+TC-05 · Join retried after a network timeout
+Steps: Send join with Idempotency-Key K1. The response is lost. After 3 seconds, send
+the identical request again with K1.
+Expected: 201 Created with the same attempt_id as the first request. Only one
+attempt exists for the candidate.
+Basis: Idempotency prevents duplicate attempts (2.5.1).
+TC-06 · Rejoin after the 5-minute window
+Steps: The last accepted heartbeat is at 10:30:00 IST, then the network drops.
+Reconnect and call rejoin at 10:35:10 IST, 310 seconds after the last heartbeat.
+Expected: 409 ATTEMPT_CLOSED with details.state AUTO_SUBMITTED.
+Basis: The rejoin window for 4.2.0 is 300 seconds (2.3.3), and the attempt is auto-
+submitted when it ends (2.3.5).
+TC-07 · Rejoin on an older client
+Precondition: Client 4.1.3 on Windows.
+Steps: The last accepted heartbeat is at 10:40:00 IST, then the network drops.
+Reconnect and call rejoin at 10:44:00 IST.
+Expected: 200, state ACTIVE, rejoin_count 1.
+Basis: 4.1.3 is a supported version (2.3.3), and 4 minutes is within the 5-minute rejoin
+window.
+TC-08 · Timer is paused while disconnected
+Steps: Disconnect at 10:20:00 IST. Rejoin at 10:23:00 IST.
+Expected: 200. The time remaining shown after rejoin equals the time remaining at
+the moment of disconnect, and ends_at moves 3 minutes later to 2027-01-
+20T05:33:00Z.
+Basis: Candidates shouldn't lose time because of network problems.
+TC-09 · Second rejoin uses the original token
+Precondition: TC-01 has run, so one rejoin is done (at 10:22:00 IST).
+10 / 17
+
+===== PAGE 11 =====
+Steps: At 10:24:00 IST (just after a heartbeat), the network drops again. At 10:25:00 IST,
+call rejoin with the rejoin_token from the original join response.
+Expected: 200, rejoin_count 2, rejoins_remaining 1.
+Basis: The rejoin_token is issued at join and identifies the attempt (2.5.1).
+TC-10 · Rejoin retried after a client timeout
+Steps: Disconnect, then call rejoin. The server returns 200 but the client times out
+before reading it. The client retries the same request, with the same token from the
+same device, 4 seconds later.
+Expected: 401 REJOIN_TOKEN_INVALID. The client must show "Session expired,
+contact your proctor".
+Basis: Rejoin tokens are single-use and rotate on each successful rejoin (2.5.3 a).
+TC-11 · Force reconnect after the limit is used up
+Precondition: rejoin_count is 3 and the attempt is ACTIVE.
+Steps: The proctor uses Force reconnect.
+Expected: The client rejoins on its own. 200, state ACTIVE, rejoin_count stays 3.
+Basis: 2.4, 2.5.3.
+TC-12 · Quick app restart
+Steps: Force-quit the app 2 seconds after an accepted heartbeat. Relaunch it. The
+client calls rejoin with its stored token 12 seconds after that heartbeat.
+Expected: 200, state ACTIVE, rejoin_count unchanged, a new rejoin_token is
+returned.
+Basis: 2.5.3 b.
+TC-13 · Rejoin from a different device
+Steps: Disconnect. Using an API client, call rejoin with a valid rejoin_token but the X-
+Device-Id of a different device. No proctor approval was given.
+Expected: 403 DEVICE_MISMATCH. rejoin_count goes up by 1 because a rejoin was
+attempted, so rejoins_remaining is 2.
+Basis: Device binding (2.5.3 d).
+TC-14 · Heartbeat after a short network drop
+Steps: The network drops for 40 seconds and comes back. The client sends its next
+heartbeat.
+Expected: 200 with "accepted": true. The attempt goes back to ACTIVE without a
+rejoin, and rejoin_count is unchanged.
+Basis: Heartbeats keep the attempt alive (2.3.1).
+11 / 17
+
+===== PAGE 12 =====
+TC-15 · Rejoin with an expired session token
+Precondition: The session token has expired. The rejoin_token is valid.
+Steps: Disconnect, then call rejoin.
+Expected: 200, state ACTIVE, and the response includes a new session_token.
+Basis: 2.5, note 1.
+TC-16 · Disconnect near the end of the exam
+Steps: The last accepted heartbeat is at 10:58:00 IST. Reconnect and call rejoin at
+11:00:20 IST.
+Expected: 200, state ACTIVE. The candidate can continue because the rejoin is well
+within the 300-second window.
+Basis: 2.3.3.
+TC-17 · Rejoin on a poor network
+Steps: Use a slow network. Disconnect and reconnect a few times.
+Expected: The app handles it gracefully and no data is lost.
+Basis: General resilience.
+TC-18 · Proctor unlocks a locked attempt
+Precondition: The attempt became LOCKED at 10:40:00 IST.
+Steps: The proctor unlocks it at 10:42:00 IST. The candidate calls rejoin at 10:46:30 IST.
+Expected: 200, state ACTIVE, rejoins_remaining 0.
+Basis: 2.4.
+TC-19 · Heartbeat at exactly the disconnect threshold
+Steps: The last accepted heartbeat arrives at 10:30:00.000 IST. The client stalls, and
+the next heartbeat (with a higher seq) arrives at exactly 10:30:30.000 IST.
+Expected: 200 with "accepted": true. state stays ACTIVE and no rejoin is needed.
+Basis: The heartbeat arrived within the 30-second threshold (2.3.2, 2.3.3).
+TC-20 · Approved device change, used later
+Steps: The proctor approves a device change. The candidate disconnects and rejoins
+from the original laptop A (200). Later the candidate disconnects again and calls
+rejoin from laptop B.
+Expected: 200, state ACTIVE, rejoin_count 2. The approval wasn't used by the first
+rejoin, because that rejoin came from the original device.
+Basis: Approve device change (2.4), 2.5.3 d.
+12 / 17
+
+===== PAGE 13 =====
+4. The sandbox
+The sandbox is a small practice server that runs the spec's API. It is fictional, has no real
+data, and is not connected to anything else.
+Base URL: https://vigil-sandbox.vigil-qa-sandbox.workers.dev
+Get your key: open https://vigil-sandbox.vigil-qa-sandbox.workers.dev/signup in a
+browser and enter the email address our assignment email was sent to. Use that exact
+address, not another one you own. The page shows your key, and asking again with the
+same address shows the same key. Sign-up allows only a few tries a minute, so check the
+address before you try again.
+Use any HTTP client: curl, Postman, Insomnia, or a script you write.
+4.1 Two headers on every request
+Header
+What it does
+X-Candidate-Key
+Your personal key from the sign-up page (see Get
+your key above). Every request is logged against it.
+X-Sim-Time
+The server time for this request, in UTC ISO 8601
+ending in Z, for example 2027-01-20T04:50:00Z.
+The sandbox has no real clock: you choose the time
+of each request.
+X-Sim-Time can stay the same or move forward, but it can't go back. To start a fresh
+scenario, call reset. The times in the test cases are IST, so convert them to UTC (IST is
+UTC+05:30).
+4.2 Sandbox-only endpoints
+These aren't part of the spec. They set up and observe scenarios.
+Request
+What it does
+POST /sandbox/reset
+Clears all your attempts and sessions
+and sets your clock to X-Sim-Time.
+POST /sandbox/session, body {"candidate_id": "C-
+1"}
+Logs in as test candidate C-1 or C-2
+and returns a session_token, valid for
+2 hours of simulated time.
+13 / 17
+
+===== PAGE 14 =====
+Request
+What it does
+POST /sandbox/attempts/{attempt_id}/network-
+down
+The simulated client loses its network
+at X-Sim-Time. The response shows
+when its last heartbeat was.
+GET /sandbox/attempts/{attempt_id}
+The proctor's view of an attempt:
+state, rejoin_count, rejoins_remaining
+and ends_at.
+POST
+/sandbox/proctor/attempts/{attempt_id}/force-
+reconnect
+Proctor action: force reconnect. The
+client then needs you to call rejoin.
+POST
+/sandbox/proctor/attempts/{attempt_id}/approve-
+device
+Proctor action: approve a device
+change.
+POST
+/sandbox/proctor/attempts/{attempt_id}/unlock
+Proctor action: unlock a LOCKED
+attempt.
+POST
+/sandbox/proctor/attempts/{attempt_id}/terminat
+e
+Proctor action: terminate.
+4.3 How the simulated client behaves
+After a join, and after every successful rejoin, the simulated client sends heartbeats
+for you on schedule (every 10 s for 4.2.0 and above, every 15 s for 4.0.x and 4.1.x). You
+don't need to send them yourself.
+Call network-down to make it stop. From then on, the only heartbeats are the ones
+you send yourself with POST /v2/attempts/{attempt_id}/heartbeat. The automatic
+heartbeats don't use seq, so your own can start at seq 1.
+A successful rejoin brings the network back.
+The client version comes from the X-Client-Version header you send on join. X-Device-
+Id can be any string you choose, such as laptop-A.
+In the join body, candidate_id must be the candidate of your session (C-1 or C-2).
+4.4 Example
+Log in, then join at 09:55:00 IST (04:25:00Z):
+14 / 17
+
+===== PAGE 15 =====
+curl -X POST https://vigil-sandbox.vigil-qa-
+sandbox.workers.dev/sandbox/session \
+  -H "X-Candidate-Key: YOUR_KEY" -H "X-Sim-Time: 2027-01-20T04:00:00Z" \
+  -H "Content-Type: application/json" -d '{"candidate_id": "C-1"}'
+curl -X POST https://vigil-sandbox.vigil-qa-
+sandbox.workers.dev/v2/exams/MOCK-101/attempts \
+  -H "X-Candidate-Key: YOUR_KEY" -H "X-Sim-Time: 2027-01-20T04:25:00Z" \
+  -H "Authorization: Bearer SESSION_TOKEN" -H "X-Client-Version: 4.2.0" \
+  -H "X-Device-Id: laptop-A" -H "Idempotency-Key: 6f1c2a9e-3b7d-4e21-9a5f-
+0c8d7e6b5a43" \
+  -H "Content-Type: application/json" \
+  -d '{"candidate_id": "C-1", "device": {"os": "windows", "fingerprint":
+"a3f9c1e7"}, "consent": {"recording": true}}'
+Limits: request bodies up to 4 KB, about one request per second, and 3,000 requests per
+key in total. That's far more than this assignment needs.
+5. What to submit
+Submit everything through this form: QA Engineer Intern take-home submission form. It
+asks for your links, your sandbox key and your resume as a PDF, and you'll need to sign in
+to Google to submit.
+Put Parts A to D in one Google Doc or PDF, with link access set so anyone with the link can
+view.
+Keep your key private. Give your sandbox key only in the form's sandbox key field. Hide or
+blank out the key and every session and rejoin token in your evidence, screenshots, video
+and any AI prompts you show us.
+Part A: Review table, plus missing cases
+One row per case, for all 20 cases, in this format:
+Case
+Verdict
+Spec
+section
+What's wrong
+Corrected case or
+expected result
+TC-
+xx
+OK / WRONG / WEAK /
+DUPLICATE / UNCLEAR
+e.g. 2.5.3
+b
+One or two
+sentences
+The fixed expected
+result, or the rewritten
+case
+Verdicts:
+OK: correct as written. Leave the last two columns empty.
+15 / 17
+
+===== PAGE 16 =====
+WRONG: the steps or the expected result contradict the spec.
+WEAK: doesn't contradict the spec, but can't be run or checked as written.
+DUPLICATE: tests the same thing as another case. Say which one. If you think it's still
+worth keeping, say why.
+UNCLEAR: the spec doesn't define what should happen. Say what's missing and the
+question you'd ask the team.
+Give exact values in your fixes: status code, error code, field values and times.
+Then write up to 3 test cases the AI's set misses, most important first, in the same layout
+as Section 3. Each one must follow from the spec.
+Part B: Sandbox results
+Run at least 6 of the 20 cases against the sandbox, using the corrected version where you
+marked a case WRONG. Pick the ones you think matter most. Record one row per case:
+Case
+Requests you sent
+(method, path, X-Sim-
+Time)
+Expected, from
+the spec
+Actual status
+and key fields
+Pass / Fail /
+Blocked /
+Unclear
+Use Blocked when something in setup stops you from running the case, and say what got
+in the way. Use Unclear when the spec doesn't settle what should happen, and say what's
+missing. Both are fair answers. We compare this table with the sandbox's log for your key,
+so record what you actually sent and got back.
+Part C: Bug reports and a release decision
+Write a separate report for every real bug you found in the sandbox (a place where it
+doesn't follow the spec). Most people find up to 3. Every report needs all of these parts:
+Title: one line.
+Environment and preconditions: client version, candidate, attempt state, anything
+set up first.
+Steps to reproduce: numbered, with the exact requests and X-Sim-Time values.
+Expected result: with the spec section.
+Actual result: status code and response body.
+Severity: Critical, High, Medium or Low, with one or two sentences on why.
+Evidence: the raw request and response.
+16 / 17
+
+===== PAGE 17 =====
+We check every report against the sandbox's log for your key, so the steps must match
+requests you actually sent. Write the reports in your own words, and report only what you
+saw yourself.
+If none of your Part B tests shows a real bug, that's fine. Write one report in the same
+layout for the passing test you think carries the most risk: what you sent, what came back,
+the spec rule it checks, and what result would have counted as a failure. You can get full
+marks either way.
+Then answer in 50 words or fewer: if this sandbox build were going to production
+tomorrow, would you block the release? Why?
+Part D: One real example of AI use
+Show one place where you used an AI tool on this assignment:
+the prompt you gave it, copied exactly;
+the part of its answer that matters, copied exactly;
+how you checked it (a spec section, a sandbox request, or both);
+whether you accepted, changed or rejected it, and why.
+If you didn't use AI at all, say so and show one place where you checked your own first
+answer and changed it.
+Part E: Video, 3 minutes or less
+Upload it as an unlisted YouTube video, or a Loom or Google Drive link that anyone with
+the link can view. Paste the link in the form.
+Share your screen. Show one of the bugs from Part C happening live in the sandbox, then
+show where the spec says otherwise and explain why it matters. If you found no bug,
+show the passing test from Part C instead, point to the spec rule it checks, and explain
+what result would have failed. Keep your key and tokens hidden on screen. Your camera
+can stay off. Please don't read from a script. We care about how you think, not polish.
+Videos over 3 minutes are cut off at 3 minutes.
+Good luck. We read every submission.
+17 / 17
